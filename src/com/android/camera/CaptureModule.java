@@ -8806,6 +8806,25 @@ private boolean isDevOptionSetting(){
         if (TRACE_DEBUG) Trace.endSection();
         if (TRACE_DEBUG) Trace.beginSection("SnapCamera,onResumeAfterSuper  -- init2");
         openProcessors();
+        if (TRACE_DEBUG) Trace.endSection();
+        if(mIsCloseCamera && !PersistUtil.isTorchMode()) {
+            mOpenCameraTimes = 3;
+            openCamera(getMainCameraId());
+        }else if (PersistUtil.isTorchMode()){
+                mUI.showTorchUI();
+                mUI.hideUIinTorchMode();
+        }
+        if(!mIsCloseCamera){
+            mCameraHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    mCurrentSessionClosed = true;
+                    mLockNums.waitUntilIs(2);
+                    createSessions();
+                }
+            });
+        }
+        if (TRACE_DEBUG) Trace.beginSection("SnapCamera,onResumeAfterSuper  -- init3");
         loadSoundPoolResource();
         if (mDeepPortraitMode) {
             mUI.startDeepPortraitMode(mPreviewSize);
@@ -8842,13 +8861,6 @@ private boolean isDevOptionSetting(){
             }
         });
         if (TRACE_DEBUG) Trace.endSection();
-        if(mIsCloseCamera && !PersistUtil.isTorchMode()) {
-            mOpenCameraTimes = 3;
-            openCamera(getMainCameraId());
-        }else if (PersistUtil.isTorchMode()){
-                mUI.showTorchUI();
-                mUI.hideUIinTorchMode();
-        }
         String scene = mSettingsManager.getValue(SettingsManager.KEY_SCENE_MODE);
         if (Integer.parseInt(scene) != SettingsManager.SCENE_MODE_UBIFOCUS_INT) {
             setRefocusLastTaken(false);
@@ -8867,16 +8879,6 @@ private boolean isDevOptionSetting(){
                 mUI.hideGridLineView();
             }
         });
-        if(!mIsCloseCamera){
-            mCameraHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    mCurrentSessionClosed = true;
-                    mLockNums.waitUntilIs(2);
-                    createSessions();
-                }
-            });
-        }
         if (TRACE_DEBUG) Trace.endSection();
     }
 
@@ -13709,24 +13711,25 @@ private boolean isDevOptionSetting(){
 
         boolean hfr = mHighSpeedCapture && !mHighSpeedRecordingMode;
         AudioManager am = (AudioManager) mActivity.getSystemService(Context.AUDIO_SERVICE);
-        if (TRACE_DEBUG) Trace.beginSection("SnapCamera,configurateAudio -- setDefaultHDRParameters");
-        setDefaultHDRParameters(am);
-        if(audioRecordingMode == SettingTranslation.AudioRecordingModeHDR) {
-            am.setParameters("hdr_record_on=true");
-            am.setParameters((hdrWnr == 0) ? "wnr_on=false" : "wnr_on=true");
-            am.setParameters((hdrAns == 0) ? "ans_on=false" : "ans_on=true");
-            am.setParameters("hdr_audio_channel_count=4");
-            am.setParameters("hdr_audio_sampling_rate=48000");
-            Log.d(TAG, "cameraId is " + mSettingsManager.isFacingFront(camId) +
-                    ", mOrientation is " + mOrientation);
-            am.setParameters(mSettingsManager.isFacingFront(camId) ? "facing=front" : "facing=back");
-            am.setParameters((mOrientation == 90 || mOrientation == 180)
-                    ? "inverted=true" : "inverted=false");
-            am.setParameters((mOrientation == 90 || mOrientation == 270)
-                    ? "orientation=landscape" : "orientation=portrait");
-        }
-        if (TRACE_DEBUG) Trace.endSection();
-
+        new Thread(() -> {
+            if (TRACE_DEBUG) Trace.beginSection("SnapCamera,configurateAudio -- setDefaultHDRParameters");
+            setDefaultHDRParameters(am);
+            if(audioRecordingMode == SettingTranslation.AudioRecordingModeHDR) {
+                am.setParameters("hdr_record_on=true");
+                am.setParameters((hdrWnr == 0) ? "wnr_on=false" : "wnr_on=true");
+                am.setParameters((hdrAns == 0) ? "ans_on=false" : "ans_on=true");
+                am.setParameters("hdr_audio_channel_count=4");
+                am.setParameters("hdr_audio_sampling_rate=48000");
+                Log.d(TAG, "cameraId is " + mSettingsManager.isFacingFront(camId) +
+                        ", mOrientation is " + mOrientation);
+                am.setParameters(mSettingsManager.isFacingFront(camId) ? "facing=front" : "facing=back");
+                am.setParameters((mOrientation == 90 || mOrientation == 180)
+                        ? "inverted=true" : "inverted=false");
+                am.setParameters((mOrientation == 90 || mOrientation == 270)
+                        ? "orientation=landscape" : "orientation=portrait");
+            }
+            if (TRACE_DEBUG) Trace.endSection();
+        }).start();
 
         if (TRACE_DEBUG) Trace.beginSection("SnapCamera,configurateAudio -- mMediaRecorder set source");
         if (!mCaptureTimeLapse && !hfr && !mSuperSlomoCapture && (-1 != audioEncoder)) {
